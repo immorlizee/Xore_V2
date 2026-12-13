@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Electron
+release/
+
+# OS
+Thumbs.db
+desktop.ini
+
+# Data (runtime)
+backend/data/

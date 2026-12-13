@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #1f2937; background: #ffffff; padding: 0; }
+  .mock { width: 980px; padding: 20px 22px; border-bottom: 1px solid #e5e7eb; }
+  .mock:last-child { border-bottom: none; }
+  .mtitle { font-size: 15px; font-weight: 600; margin-bottom: 4px; color: #111827; }
+  .msub { font-size: 12px; color: #6b7280; margin-bottom: 16px; }
+  .frame { display: flex; border: 1px solid #d1d5db; border-radius: 10px; overflow: hidden; min-height: 420px; }
+
+  .side { width: 158px; flex: none; background: #f9fafb; border-right: 1px solid #e5e7eb; padding: 12px 10px; display: flex; flex-direction: column; gap: 3px; }
+  .brand { display: flex; align-items: center; gap: 8px; padding: 4px 6px 12px; border-bottom: 1px solid #e5e7eb; margin-bottom: 8px; font-weight: 600; font-size: 14px; }
+  .ham { width: 16px; height: 11px; border-top: 2px solid #374151; border-bottom: 2px solid #374151; display: inline-block; }
+  .nav { padding: 8px 10px; border-radius: 7px; font-size: 13px; color: #4b5563; }
+  .nav.active { background: #e5e7eb; color: #111827; font-weight: 600; }
+  .nav.sub { padding-left: 26px; font-size: 12px; }
+  .nav.bottom { margin-top: auto; border-top: 1px solid #e5e7eb; border-radius: 0; padding-top: 12px; }
+
+  .main { flex: 1; min-width: 0; padding: 16px 18px; }
+  .h { font-size: 14px; font-weight: 600; margin-bottom: 14px; }
+  .card { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; }
+  .muted { color: #6b7280; }
+  .tiny { font-size: 11px; }
+  .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; }
+  .tag-info { background: #eff6ff; color: #2563eb; }
+  .tag-ok { background: #ecfdf5; color: #059669; }
+  .tag-bad { background: #fef2f2; color: #dc2626; }
+  .box { border: 1px solid #e5e7eb; border-radius: 8px; padding: 9px; font-size: 12px; }
+  .input { height: 28px; border: 1px solid #d1d5db; border-radius: 6px; display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: #9ca3af; }
+  .metric { background: #f3f4f6; border-radius: 8px; padding: 12px; }
+  .metric .l { font-size: 12px; color: #6b7280; }
+  .metric .n { font-size: 22px; font-weight: 600; margin-top: 2px; }
+
+  .cols3 { display: grid; grid-template-columns: 170px 1fr 165px; gap: 0; }
+  .col { padding: 12px; }
+  .col.left { border-right: 1px solid #e5e7eb; }
+  .col.right { border-left: 1px solid #e5e7eb; }
+  .node { padding: 7px 9px; border: 1px solid #e5e7eb; border-radius: 7px; font-size: 12px; background: #fff; margin-bottom: 7px; }
+  .node.off { color: #9ca3af; opacity: .6; }
+  .iconbtn { width: 22px; height: 22px; border: 1px solid #d1d5db; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
+  .iconbtn.del { border-color: #fca5a5; color: #dc2626; }
+  .chip { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 12px; background: #fff; }
+  .chip.hi { border-color: #93c5fd; background: #eff6ff; color: #2563eb; }
+  .menu { position: absolute; background: #fff; border: 1px solid #d1d5db; border-radius: 7px; padding: 5px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+  .menu div { padding: 5px 8px; }
+  .menu div.sel { background: #f3f4f6; border-radius: 5px; }
+  .rel { position: relative; }
+
+  .toolbar { display: flex; gap: 6px; flex-wrap: wrap; background: #f9fafb; border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; align-items: center; }
+  .toolbar .t { border: 1px solid #d1d5db; border-radius: 6px; padding: 3px 9px; font-size: 11px; background: #fff; }
+  .canvas { border: 1px dashed #d1d5db; border-radius: 10px; padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; position: relative; }
+  .grp { border: 1px solid #d1d5db; border-radius: 10px; padding: 10px; position: relative; }
+  .grplabel { position: absolute; top: -8px; left: 10px; background: #fff; padding: 0 5px; font-size: 11px; color: #6b7280; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #e5e7eb; }
+  th { color: #6b7280; font-weight: 500; }
+  code { font-family: Consolas, monospace; background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 11px; }
+  .arrow { color: #9ca3af; }
+  .line { border-top: 1px solid #e5e7eb; margin: 10px 0; }
+  .grp-tabs { display: flex; gap: 6px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid #e5e7eb; margin-bottom: 10px; align-items: center; }
+  .grp-tabs .g { padding: 3px 10px; border-radius: 6px; font-size: 11px; border: 1px solid #d1d5db; }
+  .grp-tabs .g.on { background: #e5e7eb; font-weight: 600; }
+  .btn { border: 1px solid #d1d5db; border-radius: 6px; padding: 4px 10px; font-size: 11px; background: #fff; }
+</style>
+</head>
+<body>
+
+<!-- 1. 导航 + 数据看台 -->
+<div class="mock" id="m1">
+  <div class="mtitle">1 · 抽屉导航 + 数据看台</div>
+  <div class="msub">抽屉侧边栏（数据看台 / 工作台 / 工作流 / 设置沉底）；数据看台仅状态总览 + 一个统计图表，不触及运行时数据</div>
+  <div class="frame">
+    <div class="side">
+      <div class="brand"><span class="ham"></span><span>Xore_V2</span></div>
+      <div class="nav active">数据看台</div>
+      <div class="nav">工作台</div>
+      <div class="nav">工作流</div>
+      <div class="nav sub">工作流管理</div>
+      <div class="nav sub">工作流编排</div>
+      <div class="nav bottom">设置</div>
+    </div>
+    <div class="main">
+      <div class="h">数据看台</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px;">
+        <div class="metric"><div class="l">工作流总数</div><div class="n">12</div></div>
+        <div class="metric"><div class="l">今日运行</div><div class="n">48</div></div>
+        <div class="metric"><div class="l">成功率</div><div class="n">96%</div></div>
+      </div>
+      <div class="card" style="margin-bottom:14px;">
+        <div class="tiny muted" style="margin-bottom:8px;">运行统计（唯一图表）</div>
+        <div style="display:flex;align-items:flex-end;gap:14px;height:110px;padding:0 8px;">
+          <div style="flex:1;background:#93c5fd;height:55%;border-radius:4px 4px 0 0;"></div>
+          <div style="flex:1;background:#93c5fd;height:78%;border-radius:4px 4px 0 0;"></div>
+          <div style="flex:1;background:#93c5fd;height:42%;border-radius:4px 4px 0 0;"></div>
+          <div style="flex:1;background:#93c5fd;height:90%;border-radius:4px 4px 0 0;"></div>
+          <div style="flex:1;background:#93c5fd;height:66%;border-radius:4px 4px 0 0;"></div>
+          <div style="flex:1;background:#93c5fd;height:82%;border-radius:4px 4px 0 0;"></div>
+          <div style="flex:1;background:#93c5fd;height:70%;border-radius:4px 4px 0 0;"></div>
+        </div>
+        <div class="tiny muted" style="text-align:center;margin-top:6px;">近 7 日运行次数</div>
+      </div>
+      <div class="card">
+        <div class="tiny muted" style="margin-bottom:8px;">工作流状态总览</div>
+        <table>
+          <tr><th>工作流</th><th>状态</th><th>最近运行</th></tr>
+          <tr><td>日报采集</td><td><span class="tag tag-ok">运行中</span></td><td>2 分钟前</td></tr>
+          <tr><td>投屏监控</td><td><span class="tag tag-info">待运行</span></td><td>1 小时前</td></tr>
+          <tr><td>图片批处理</td><td><span class="tag tag-bad">失败</span></td><td>昨天</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 2. 工作台运行时交互画布 -->
+<div class="mock" id="m2">
+  <div class="mtitle">2 · 工作台（运行时交互画布）</div>
+  <div class="msub">组件与工作流按钮可连线：输入框/图片 → 工作流（覆盖同名入参，本次运行生效）；工作流 → 展示组件（结果 / 进度 / 失败）；组件可分组一起移动</div>
+  <div class="frame">
+    <div class="side">
+      <div class="brand"><span class="ham"></span><span>Xore_V2</span></div>
+      <div class="nav">数据看台</div>
+      <div class="nav active">工作台</div>
+      <div class="nav">工作流</div>
+      <div class="nav sub">工作流管理</div>
+      <div class="nav sub">工作流编排</div>
+      <div class="nav bottom">设置</div>
+    </div>
+    <div class="main">
+      <div class="toolbar"><span class="tiny muted">添加组件</span><span class="t">标签</span><span class="t">输入框</span><span class="t">文本展示框</span><span class="t">图片展示框</span><span class="t">列表</span></div>
+      <div class="canvas">
+        <div class="grp">
+          <div class="grplabel">分组 1 · 一起移动</div>
+          <div style="font-weight:600;margin-bottom:8px;">工作台标题 <span class="tiny muted">标签</span></div>
+          <div class="tiny muted" style="margin-bottom:4px;">serial（绑定入参）</div>
+          <div class="input">device_01</div>
+        </div>
+        <div style="border:1px solid #93c5fd;border-radius:10px;padding:10px;position:relative;">
+          <div class="grplabel" style="color:#2563eb;">工作流按钮</div>
+          <span class="tag tag-info" style="font-weight:600;">日报采集</span>
+          <div class="tiny muted" style="margin:8px 0 4px;">悬浮显示节点信息</div>
+          <div class="box tiny">OCR读屏 → 清洗 → 存储（3 节点）</div>
+          <div class="tag tag-info tiny" style="margin-top:8px;display:block;text-align:center;">子节点 12/26</div>
+        </div>
+        <div class="box"><div class="tiny muted" style="margin-bottom:6px;">文本展示 · 结果</div>识别文本 / 成功结果 <span class="arrow">← 工作流</span></div>
+        <div style="border:1px solid #fca5a5;border-radius:8px;padding:9px;">
+          <div class="tiny" style="color:#dc2626;margin-bottom:5px;">图片展示 · 结果 url</div>
+          <div style="height:46px;background:#f3f4f6;border-radius:6px;display:flex;align-items:center;justify-content:center;" class="tiny muted">渲染 /files/img_8f3a</div>
+        </div>
+        <div class="box" style="grid-column:1/3;">
+          <div class="tiny muted" style="margin-bottom:6px;">失败信息（替代结果，来自最后失败节点）</div>
+          <span class="tag tag-bad">节点「数据清洗」失败：连接超时</span>
+        </div>
+        <div class="box" style="grid-column:1/3;">
+          <div class="tiny muted" style="margin-bottom:6px;">列表 · 选中工作流工作状态</div>
+          <table><tr><td>日报采集</td><td><span class="tag tag-info">执行中 12/26</span></td></tr><tr><td>投屏监控</td><td class="muted">待运行</td></tr></table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 3. 工作流编排页 -->
+<div class="mock" id="m3">
+  <div class="mtitle">3 · 工作流（工作流编排页）</div>
+  <div class="msub">三栏：节点字典（分组显示 / 按发布状态置灰 / 拖入画布 / 右上角小图标新建）｜ 画布（右键菜单）｜ 节点参数配置（schema 驱动）</div>
+  <div class="frame" style="min-height:420px;">
+    <div class="col left" style="width:180px;flex:none;">
+      <div class="h" style="margin-bottom:6px;">节点字典</div>
+      <div class="tiny muted" style="margin-bottom:8px;">可拖入画布</div>
+      <div style="display:flex;gap:5px;justify-content:flex-end;border-bottom:1px solid #e5e7eb;padding-bottom:8px;margin-bottom:10px;">
+        <span class="iconbtn" title="新建代码节点">&lt;/&gt;</span>
+        <span class="iconbtn" title="新建定时节点">时</span>
+        <span class="iconbtn" title="新建子工作流">子</span>
+        <span class="iconbtn del" title="删除选中节点">×</span>
+      </div>
+      <div class="tiny muted" style="margin-bottom:6px;">分组 · 感知</div>
+      <div class="node">OCR 读屏</div>
+      <div class="node">图片链接获取</div>
+      <div class="node off">意图识别（未发布）</div>
+      <div class="tiny muted" style="margin:10px 0 6px;">分组 · 数据</div>
+      <div class="node">数据清洗</div>
+      <div class="node off">社媒发布（草稿）</div>
+      <div class="tiny muted" style="margin-top:12px;">小图标 hover 显示名称</div>
+    </div>
+    <div class="main rel">
+      <div class="h">工作流编排 <span class="tiny muted">新建工作流 / 编排 / 建节点 均在此页</span></div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:30px;">
+        <div class="chip">定时节点</div><span class="arrow">→</span>
+        <div class="chip hi">OCR 读屏</div><span class="arrow">→</span>
+        <div class="chip">数据清洗</div>
+      </div>
+      <div class="menu" style="left:180px;top:150px;">
+        <div>复制　剪切　粘贴</div>
+        <div class="line" style="margin:4px 0;"></div>
+        <div>添加子工作流</div>
+        <div class="sel">新建为子工作流 → 加入画布</div>
+      </div>
+      <div class="tiny muted" style="position:absolute;left:180px;top:250px;">画布右键菜单</div>
+    </div>
+    <div class="col right" style="width:175px;flex:none;">
+      <div class="h" style="margin-bottom:8px;">节点参数配置</div>
+      <div class="tiny muted" style="margin-bottom:10px;">选中「OCR 读屏」</div>
+      <div class="tiny muted" style="margin-bottom:5px;">入参（schema 驱动）</div>
+      <div class="input" style="margin-bottom:7px;">serial</div>
+      <div class="input" style="margin-bottom:12px;">{{$node.定时.x}}</div>
+      <div class="tiny muted" style="margin-bottom:5px;">返回值展示区</div>
+      <div class="input">text / file_url</div>
+    </div>
+  </div>
+</div>
+
+<!-- 4. 设置页 -->
+<div class="mock" id="m4">
+  <div class="mtitle">4 · 设置页（所有设置合并，沉底）</div>
+  <div class="msub">侧边栏最底部「设置」入口，分组标签收纳全部配置项</div>
+  <div class="frame" style="min-height:340px;">
+    <div class="side">
+      <div class="brand"><span class="ham"></span><span>Xore_V2</span></div>
+      <div class="nav">数据看台</div>
+      <div class="nav">工作台</div>
+      <div class="nav">工作流</div>
+      <div class="nav sub">工作流管理</div>
+      <div class="nav sub">工作流编排</div>
+      <div class="nav bottom active">设置</div>
+    </div>
+    <div class="main">
+      <div class="h">设置</div>
+      <div class="grp-tabs">
+        <span class="g on">AI</span><span class="g">网络组网</span><span class="g">投屏传输</span><span class="g">通知</span><span class="g">日志</span>
+      </div>
+      <div class="card">
+        <div style="font-weight:600;margin-bottom:12px;">AI 配置</div>
+        <div class="tiny muted" style="margin-bottom:5px;">默认模型</div>
+        <div class="input" style="margin-bottom:14px;">gpt-4o</div>
+        <div class="tiny muted" style="margin-bottom:5px;">API 端点</div>
+        <div class="input" style="margin-bottom:14px;">https://api.example.com</div>
+        <div style="display:flex;align-items:center;gap:8px;"><span class="tiny">启用自动重试</span><span class="tag tag-ok">开</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 5. 中间层管理 - 总览/代码模块/动态API -->
+<div class="mock" id="m5">
+  <div class="mtitle">5 · 中间层 Web 管理界面（独立页面 · 抽屉导航）</div>
+  <div class="msub">总览 / 代码模块管理 / 动态 API 管理 / API 字典 / 网关校验 &amp; 沙箱；前端不参与 API 发布</div>
+  <div class="frame">
+    <div class="side">
+      <div class="brand"><span class="ham"></span><span>管理界面</span></div>
+      <div class="nav active">总览</div>
+      <div class="nav">代码模块管理</div>
+      <div class="nav">动态 API 管理</div>
+      <div class="nav">API 字典</div>
+      <div class="nav">网关校验 &amp; 沙箱</div>
+      <div class="nav bottom">设置</div>
+    </div>
+    <div class="main">
+      <div class="h">总览</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;">
+        <div class="metric"><div class="l">代码模块</div><div class="n">8</div></div>
+        <div class="metric"><div class="l">动态 API</div><div class="n">12</div></div>
+        <div class="metric"><div class="l">今日调用</div><div class="n">1.2k</div></div>
+        <div class="metric"><div class="l">沙箱状态</div><div class="n" style="font-size:15px;color:#059669;">正常</div></div>
+      </div>
+      <div class="card" style="margin-bottom:14px;">
+        <div style="font-weight:600;margin-bottom:10px;">代码模块管理</div>
+        <table>
+          <tr><th>模块</th><th>复用</th><th>操作</th></tr>
+          <tr><td><code>ocr_read.py</code></td><td>4</td><td class="muted">编辑 / 试运行</td></tr>
+          <tr><td><code>data_clean.py</code></td><td>6</td><td class="muted">编辑 / 试运行</td></tr>
+        </table>
+        <div class="line"></div>
+        <div class="tiny muted" style="margin-bottom:6px;">代码编辑器（声明 schema）</div>
+        <div style="background:#1f2937;color:#e5e7eb;border-radius:8px;padding:12px;font-family:Consolas,monospace;font-size:11px;line-height:1.6;">
+          <div style="color:#93c5fd;">def run(serial: str) -> dict:</div>
+          <div>&nbsp;&nbsp;return {"text": ocr(serial)}</div>
+        </div>
+      </div>
+      <div class="card">
+        <div style="font-weight:600;margin-bottom:10px;">动态 API 管理 · 双向 schema</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <div class="tiny muted" style="margin-bottom:6px;">基础</div>
+            <div class="input" style="margin-bottom:6px;">API 名称</div>
+            <div class="input" style="margin-bottom:6px;">归属分组</div>
+            <div class="input">slug（白名单校验）</div>
+          </div>
+          <div>
+            <div class="tiny muted" style="margin-bottom:6px;">入参 / 返回值 schema</div>
+            <div class="box tiny">代码声明默认 + 表单覆盖</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 6. API字典 + 网关沙箱 -->
+<div class="mock" id="m6">
+  <div class="mtitle">6 · 中间层 API 字典 + 网关校验 &amp; 沙箱</div>
+  <div class="msub">API 增删改查 + 归属分组增删改；分组仅归属展示（创建时选定，不拖拽换组）；slug 白名单 + 重名保护；沙箱独立子进程</div>
+  <div class="frame">
+    <div class="side">
+      <div class="brand"><span class="ham"></span><span>管理界面</span></div>
+      <div class="nav">总览</div>
+      <div class="nav">代码模块管理</div>
+      <div class="nav">动态 API 管理</div>
+      <div class="nav active">API 字典</div>
+      <div class="nav">网关校验 &amp; 沙箱</div>
+      <div class="nav bottom">设置</div>
+    </div>
+    <div class="main">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div class="h" style="margin:0;">API 字典</div>
+        <div><span class="btn">+ 新增 API</span> <span class="btn">+ 新增分组</span></div>
+      </div>
+      <div class="grp-tabs">
+        <span class="g on">全部</span><span class="g">感知</span><span class="g">数据</span><span class="g">投屏</span>
+        <span class="tiny muted">分组仅归属展示 · 创建时选定</span>
+      </div>
+      <div class="card" style="margin-bottom:14px;">
+        <table>
+          <tr><th>API</th><th>端点</th><th>归属</th><th>操作</th></tr>
+          <tr><td>OCR 读屏</td><td><code>/invoke/ocr_read</code></td><td>感知</td><td class="muted">编辑 / 删除</td></tr>
+          <tr><td>数据清洗</td><td><code>/invoke/data_clean</code></td><td>数据</td><td class="muted">编辑 / 删除</td></tr>
+          <tr><td>投屏启动</td><td><code>/invoke/mirror_start</code></td><td>投屏</td><td class="muted">编辑 / 删除</td></tr>
+        </table>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="card">
+          <div style="font-weight:600;margin-bottom:8px;">网关校验</div>
+          <div class="box tiny" style="margin-bottom:6px;">slug 白名单校验</div>
+          <div class="box tiny" style="margin-bottom:6px;">重名冲突保护</div>
+          <div class="box tiny">统一入口 <code>/invoke/{api_id}</code></div>
+        </div>
+        <div class="card">
+          <div style="font-weight:600;margin-bottom:8px;">沙箱</div>
+          <div class="box tiny" style="margin-bottom:6px;">独立子进程隔离</div>
+          <div class="box tiny" style="margin-bottom:6px;">超时 / 内存限制</div>
+          <div class="box tiny">禁用进程内裸 exec</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Xore_V2 · 中间层管理</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --ink:#1f2430; --muted:#6b7280; --line:#e5e7eb;
+    --brand:#2563eb; --brand-soft:#eff6ff; --danger:#dc2626; --ok:#059669; --warn:#d97706;
+    --sidebar:#111827; --sidebar-ink:#e5e7eb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg)}
+  .app{display:flex;min-height:100vh}
+  .sidebar{width:220px;background:var(--sidebar);color:var(--sidebar-ink);transition:width .2s;flex-shrink:0;display:flex;flex-direction:column}
+  .sidebar.collapsed{width:64px}
+  .brand{padding:18px 20px;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;border-bottom:1px solid #1f2937}
+  .brand small{display:block;color:#9ca3af;font-weight:400;font-size:11px}
+  .nav{padding:12px 8px;flex:1}
+  .nav a{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;color:var(--sidebar-ink);text-decoration:none;cursor:pointer;white-space:nowrap;overflow:hidden;margin-bottom:4px}
+  .nav a:hover{background:#1f2937}
+  .nav a.active{background:var(--brand)}
+  .nav .ic{width:20px;text-align:center;flex-shrink:0;font-size:16px}
+  .nav .lbl{overflow:hidden}
+  .sidebar.collapsed .lbl,.sidebar.collapsed .brand small{display:none}
+  .toggle{margin:8px;padding:8px;background:#1f2937;color:#fff;border:0;border-radius:8px;cursor:pointer}
+  .main{flex:1;padding:28px 32px;min-width:0}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 24px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:24px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+  .card .k{color:var(--muted);font-size:12px}
+  .card .v{font-size:28px;font-weight:600;margin-top:6px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:20px}
+  .panel h2{font-size:15px;margin:0 0 16px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  input,select,textarea{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
+  button{font:inherit;padding:8px 14px;border:0;border-radius:8px;background:var(--brand);color:#fff;cursor:pointer}
+  button:hover{opacity:.9}
+  button.ghost{background:#eef2f7;color:var(--ink)}
+  button.danger{background:var(--danger)}
+  button.sm{padding:5px 10px;font-size:12px}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:500;font-size:12px}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;background:#f3f4f6}
+  .pill.pub{background:#ecfdf5;color:var(--ok)} .pill.draft{background:#fffbeb;color:var(--warn)} .pill.dis{background:#fef2f2;color:var(--danger)}
+  textarea.code{width:100%;min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .field{margin-bottom:12px} .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .field input,.field select{width:100%}
+  .out{background:#0f172a;color:#a7f3d0;padding:12px;border-radius:8px;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;max-height:220px;overflow:auto;margin-top:10px}
+  .msg{padding:10px 14px;border-radius:8px;margin-bottom:14px;display:none}
+  .msg.err{display:block;background:#fef2f2;color:var(--danger)} .msg.ok{display:block;background:#ecfdf5;color:var(--ok)}
+  .hidden{display:none!important}
+  .slug-ok{color:var(--ok)} .slug-bad{color:var(--danger)}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">Xore_V2 <small>中间层管理 · Middleware</small></div>
+    <nav class="nav">
+      <a data-view="overview" class="active"><span class="ic">◫</span><span class="lbl">总览</span></a>
+      <a data-view="modules"><span class="ic">⌘</span><span class="lbl">代码模块管理</span></a>
+      <a data-view="apis"><span class="ic">◇</span><span class="lbl">动态 API 管理</span></a>
+      <a data-view="dictionary"><span class="ic">▤</span><span class="lbl">API 字典</span></a>
+      <a data-view="gateway"><span class="ic">⛨</span><span class="lbl">网关校验 & 沙箱</span></a>
+    </nav>
+    <button class="toggle" id="toggle">⇤ 收起</button>
+  </aside>
+  <main class="main">
+    <div id="msg" class="msg"></div>
+
+    <section data-panel="overview">
+      <h1>总览</h1><p class="sub">中间层运行状态一览</p>
+      <div class="cards">
+        <div class="card"><div class="k">代码模块</div><div class="v" id="ov-modules">-</div></div>
+        <div class="card"><div class="k">动态 API</div><div class="v" id="ov-apis">-</div></div>
+        <div class="card"><div class="k">已发布 API</div><div class="v" id="ov-pub">-</div></div>
+        <div class="card"><div class="k">沙箱状态</div><div class="v" id="ov-sandbox" style="font-size:18px">正常</div></div>
+      </div>
+      <div class="panel"><h2>快速开始</h2>
+        <p style="color:var(--muted)">① 代码模块管理 → 新建并试运行代码 ② 动态 API 管理 → 绑定模块、配置 schema、slug 校验 ③ API 字典 → 发布供前端建节点 ④ 网关校验 & 沙箱 → 验证 /invoke 调用。</p>
+      </div>
+    </section>
+
+    <section data-panel="modules" class="hidden">
+      <h1>代码模块管理</h1><p class="sub">一等公民：单独管理、可复用、沙箱独立执行</p>
+      <div class="grid2">
+        <div class="panel"><h2 id="mod-form-title">新建代码模块</h2>
+          <div class="msg" id="mod-msg"></div>
+          <div class="field"><label>名称</label><input id="mod-name" placeholder="例如：OCR 读屏"></div>
+          <div class="field"><label>描述</label><input id="mod-desc" placeholder="可选"></div>
+          <div class="field"><label>代码（用 # @schema 注释声明入参/出参）</label>
+            <textarea class="code" id="mod-code"># @schema: {"inputs":[{"name":"text","type":"string","required":true}],"outputs":[{"name":"result","type":"string"}]}
+result = inputs["text"].upper()
+</textarea></div>
+          <div class="row">
+            <button id="mod-save">保存</button>
+            <button class="ghost" id="mod-run">试运行</button>
+            <button class="ghost" id="mod-extract">提取 schema</button>
+            <button class="ghost" id="mod-new">清空</button>
+          </div>
+          <div class="out" id="mod-out">// 试运行结果 / schema 显示在这里</div>
+        </div>
+        <div class="panel"><h2>模块列表</h2>
+          <table><thead><tr><th>名称</th><th>复用</th><th>操作</th></tr></thead><tbody id="mod-list"></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <section data-panel="apis" class="hidden">
+      <h1>动态 API 管理</h1><p class="sub">绑定代码模块 + 双向 schema（代码默认 + 表单覆盖）+ slug 校验</p>
+      <div class="grid2">
+        <div class="panel"><h2 id="api-form-title">新建动态 API</h2>
+          <div class="msg" id="api-msg"></div>
+          <div class="field"><label>API 名称</label><input id="api-name" placeholder="例如：文本大写"></div>
+          <div class="field"><label>slug（小写字母/数字/下划线）</label><input id="api-slug" placeholder="例如：upper_text"><span id="slug-hint" style="font-size:12px"></span></div>
+          <div class="row">
+            <div class="field" style="flex:1"><label>归属分组</label><select id="api-group"></select></div>
+            <div class="field" style="flex:1"><label>绑定代码模块</label><select id="api-module"></select></div>
+          </div>
+          <div class="field"><label>入参 schema（JSON，留空则用模块声明）</label><textarea class="code" id="api-inputs" style="min-height:90px"></textarea></div>
+          <div class="field"><label>返回值 schema（JSON）</label><textarea class="code" id="api-outputs" style="min-height:90px"></textarea></div>
+          <div class="row"><button id="api-save">保存 API</button><button class="ghost" id="api-new">清空</button></div>
+        </div>
+        <div class="panel"><h2>API 列表</h2>
+          <table><thead><tr><th>名称</th><th>slug</th><th>v</th><th>状态</th><th>操作</th></tr></thead><tbody id="api-list"></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <section data-panel="dictionary" class="hidden">
+      <h1>API 字典</h1><p class="sub">分组展示已发布 API，供前端建节点；分组仅做归属展示</p>
+      <div class="grid2">
+        <div class="panel"><h2>归属分组</h2>
+          <div class="row"><input id="grp-name" placeholder="分组名，如：感知"><button id="grp-add">新增分组</button></div>
+          <table><thead><tr><th>分组</th><th>操作</th></tr></thead><tbody id="grp-list"></tbody></table>
+        </div>
+        <div class="panel"><h2>已发布 API</h2><div id="dict-list"></div></div>
+      </div>
+    </section>
+
+    <section data-panel="gateway" class="hidden">
+      <h1>网关校验 & 沙箱</h1><p class="sub">slug 白名单 + 重名保护 + /invoke 统一入口；独立子进程 + 超时/内存限制</p>
+      <div class="panel"><h2>/invoke/{api_id} 调用测试</h2>
+        <div class="field"><label>选择 API</label><select id="gw-api"></select></div>
+        <div class="field"><label>入参（JSON）</label><textarea class="code" id="gw-inputs" style="min-height:90px">{}</textarea></div>
+        <div class="row">
+          <div class="field"><label>超时（秒）</label><input id="gw-timeout" type="number" value="10" min="0.1" max="30" step="0.5"></div>
+          <div class="field"><label>内存（MB）</label><input id="gw-mem" type="number" value="256" min="0" max="512" step="32"></div>
+        </div>
+        <button id="gw-invoke">调用</button>
+        <div class="out" id="gw-out">// 调用结果 / 校验信息显示在这里</div>
+      </div>
+      <div class="panel"><h2>沙箱约束</h2>
+        <p style="color:var(--muted)">· 独立子进程（python -I），JSON stdin/stdout 通信<br>
+        · 受限 builtins + import 白名单（math/json/re 等；os/sys 被拦截）<br>
+        · 超时硬杀进程树（上限 30s）· 内存上限（Windows Job Object / POSIX rlimit，上限 512MB）<br>
+        · slug 规则：^[a-z][a-z0-9_]{1,63}$，重名返回 409</p>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const api = async (path, opts={}) => {
+  const r = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts});
+  let body; try{ body = await r.json(); }catch(e){ body = {raw: await r.text()}; }
+  if(!r.ok) throw new Error(body.detail ? JSON.stringify(body.detail) : (body.error||r.statusText));
+  return body;
+};
+function show(msg, ok=true, el=$('#msg')){ el.className='msg '+(ok?'ok':'err'); el.textContent=(ok?'✓ ':'✗ ')+msg; setTimeout(()=>el.className='msg',5000); }
+
+// ---- nav ----
+let current='overview';
+document.querySelectorAll('.nav a').forEach(a=>a.onclick=()=>{
+  document.querySelectorAll('.nav a').forEach(x=>x.classList.remove('active'));
+  a.classList.add('active'); current=a.dataset.view;
+  document.querySelectorAll('[data-panel]').forEach(p=>p.classList.toggle('hidden', p.dataset.panel!==current));
+  refresh();
+});
+$('#toggle').onclick=()=>{ $('#sidebar').classList.toggle('collapsed'); $('#toggle').textContent=$('#sidebar').classList.contains('collapsed')?'⇥':'⇤ 收起'; };
+
+let MODULES=[], APIS=[], GROUPS=[];
+async function load(){
+  [MODULES, APIS, GROUPS] = await Promise.all([
+    api('/api/v1/code-modules'), api('/api/v1/api-dictionary'), api('/api/v1/api-groups')
+  ]);
+}
+async function refresh(){ await load(); renderOverview(); renderModules(); renderApis(); renderDictionary(); renderGateway(); }
+
+function renderOverview(){
+  $('#ov-modules').textContent=MODULES.length;
+  $('#ov-apis').textContent=APIS.length;
+  $('#ov-pub').textContent=APIS.filter(a=>a.status==='published').length;
+}
+function statusPill(s){ return `<span class="pill ${s==='published'?'pub':s==='disabled'?'dis':'draft'}">${s}</span>`; }
+function renderModules(){
+  $('#mod-list').innerHTML = MODULES.length ? MODULES.map(m=>`<tr>
+    <td>${esc(m.name)}</td><td>${m.reuse_count}</td>
+    <td><button class="sm ghost" onclick="editModule('${m.id}')">编辑</button> <button class="sm danger" onclick="delModule('${m.id}')">删除</button></td></tr>`).join('') : '<tr><td colspan="3" style="color:var(--muted)">暂无模块</td></tr>';
+  $('#api-module').innerHTML = MODULES.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('');
+}
+function renderApis(){
+  $('#api-list').innerHTML = APIS.length ? APIS.map(a=>`<tr>
+    <td>${esc(a.name)}</td><td>${esc(a.slug)}</td><td>v${a.version}</td><td>${statusPill(a.status)}</td>
+    <td><button class="sm ghost" onclick="editApi('${a.id}')">编辑</button> <button class="sm ghost" onclick="toggleStatus('${a.id}')">${a.status==='published'?'下线':'发布'}</button> <button class="sm ghost" onclick="showVersions('${a.id}')">版本</button> <button class="sm danger" onclick="delApi('${a.id}')">删除</button></td></tr>`).join('') : '<tr><td colspan="5" style="color:var(--muted)">暂无 API</td></tr>';
+  $('#api-group').innerHTML = '<option value="">未分组</option>'+GROUPS.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');
+}
+function renderDictionary(){
+  $('#grp-list').innerHTML = GROUPS.length ? GROUPS.map(g=>`<tr><td>${esc(g.name)}</td><td><button class="sm danger" onclick="delGroup('${g.id}')">删除</button></td></tr>`).join('') : '<tr><td colspan="2" style="color:var(--muted)">暂无分组</td></tr>';
+  const groups = [{id:'',name:'未分组'}, ...GROUPS];
+  $('#dict-list').innerHTML = groups.map(g=>{
+    const items = APIS.filter(a=>(a.group_id||'')===g.id && a.status==='published');
+    if(!items.length) return '';
+    return `<h3 style="font-size:13px;margin:14px 0 8px">${esc(g.name)}</h3>`+items.map(a=>`<div class="card" style="padding:12px;margin-bottom:8px">
+      <b>${esc(a.name)}</b> <span class="pill pub">${esc(a.slug)}</span> <span style="color:var(--muted)">v${a.version}</span>
+      <div style="color:var(--muted);font-size:12px">入参 ${a.schema.inputs.length} · 出参 ${a.schema.outputs.length}</div></div>`).join('');
+  }).join('') || '<p style="color:var(--muted)">暂无已发布 API</p>';
+}
+function renderGateway(){
+  $('#gw-api').innerHTML = APIS.map(a=>`<option value="${a.id}">${esc(a.name)} (${esc(a.slug)})</option>`).join('');
+}
+
+// ---- modules ----
+let editingModule=null;
+window.editModule = async id => {
+  const m = MODULES.find(x=>x.id===id); editingModule=id;
+  $('#mod-name').value=m.name; $('#mod-desc').value=m.description||''; $('#mod-code').value=m.code;
+  $('#mod-form-title').textContent='编辑代码模块 · '+m.name;
+  $('#mod-out').textContent='// 已载入模块 '+id;
+};
+$('#mod-new').onclick=()=>{ editingModule=null; $('#mod-name').value='';$('#mod-desc').value='';$('#mod-code').value='';$('#mod-form-title').textContent='新建代码模块';$('#mod-out').textContent='// 输出区'; };
+$('#mod-save').onclick=async()=>{
+  const body={name:$('#mod-name').value, description:$('#mod-desc').value, code:$('#mod-code').value};
+  try{
+    if(editingModule) await api('/api/v1/code-modules/'+editingModule,{method:'PUT',body:JSON.stringify(body)});
+    else await api('/api/v1/code-modules',{method:'POST',body:JSON.stringify(body)});
+    show('模块已保存',true,$('#mod-msg')); await refresh(); if(!editingModule) $('#mod-new').onclick();
+  }catch(e){show(e.message,false,$('#mod-msg'));}
+};
+$('#mod-run').onclick=async()=>{
+  const id=editingModule;
+  if(!id){ show('请先保存模块再试运行',false,$('#mod-msg')); return; }
+  const inputs = prompt('输入 JSON（入参）','{}');
+  try{
+    const r=await api('/api/v1/code-modules/'+id+'/execute',{method:'POST',body:JSON.stringify({inputs:JSON.parse(inputs||'{}'),timeout:10,memoryMb:256})});
+    $('#mod-out').textContent=JSON.stringify(r,null,2);
+  }catch(e){$('#mod-out').textContent='ERROR: '+e.message;}
+};
+$('#mod-extract').onclick=()=>{
+  const code=$('#mod-code').value;
+  const m=code.match(/#\s*@schema\s*:\s*(\{.*\})/);
+  $('#mod-out').textContent = m ? JSON.stringify(JSON.parse(m[1]),null,2) : '未发现 # @schema 声明（也可用 @param/@return 标签）';
+};
+window.delModule=async id=>{
+  if(!confirm('删除模块 '+id+'?')) return;
+  try{ await api('/api/v1/code-modules/'+id,{method:'DELETE'}); show('已删除',true); await refresh(); }
+  catch(e){ show(e.message,false); }
+};
+
+// ---- apis ----
+let editingApi=null;
+function slugCheck(){
+  const v=$('#api-slug').value, ok=/^[a-z][a-z0-9_]{1,63}$/.test(v);
+  $('#slug-hint').innerHTML = v ? (ok?'<span class="slug-ok">✓ 合法</span>':'<span class="slug-bad">✗ 需匹配 ^[a-z][a-z0-9_]{1,63}$</span>') : '';
+  return ok;
+}
+$('#api-slug').oninput=slugCheck;
+window.editApi=id=>{
+  const a=APIS.find(x=>x.id===id); editingApi=id;
+  $('#api-name').value=a.name; $('#api-slug').value=a.slug; slugCheck();
+  $('#api-group').value=a.group_id||''; $('#api-module').value=a.module_id;
+  $('#api-inputs').value=JSON.stringify(a.schema.inputs,null,2);
+  $('#api-outputs').value=JSON.stringify(a.schema.outputs,null,2);
+  $('#api-form-title').textContent='编辑动态 API · v'+a.version;
+};
+$('#api-new').onclick=()=>{ editingApi=null;['api-name','api-slug','api-inputs','api-outputs'].forEach(i=>$('#'+i).value='');$('#slug-hint').textContent='';$('#api-form-title').textContent='新建动态 API'; };
+$('#api-save').onclick=async()=>{
+  if(!slugCheck()){show('slug 不合法',false,$('#api-msg'));return;}
+  const parse=(v)=>{try{return JSON.parse(v||'[]')}catch(e){throw new Error('schema JSON 解析失败: '+e.message)}};
+  const body={name:$('#api-name').value,slug:$('#api-slug').value,group_id:$('#api-group').value||null,module_id:$('#api-module').value,schema:{inputs:parse($('#api-inputs').value),outputs:parse($('#api-outputs').value)}};
+  try{
+    if(editingApi) await api('/api/v1/api-dictionary/'+editingApi,{method:'PUT',body:JSON.stringify(body)});
+    else await api('/api/v1/api-dictionary',{method:'POST',body:JSON.stringify(body)});
+    show('API 已保存',true,$('#api-msg')); await refresh(); if(!editingApi) $('#api-new').onclick();
+  }catch(e){show(e.message,false,$('#api-msg'));}
+};
+window.delApi=async id=>{ if(!confirm('删除 API '+id+'?'))return; try{await api('/api/v1/api-dictionary/'+id,{method:'DELETE'});show('已删除',true);await refresh();}catch(e){show(e.message,false);} };
+window.toggleStatus=async id=>{
+  const a=APIS.find(x=>x.id===id); const ns=a.status==='published'?'disabled':'published';
+  try{await api('/api/v1/api-dictionary/'+id,{method:'PUT',body:JSON.stringify({status:ns})});await refresh();}catch(e){show(e.message,false);}
+};
+window.showVersions=async id=>{
+  try{const vs=await api('/api/v1/api-dictionary/'+id+'/versions');
+    const v=prompt('选择回滚版本（当前版本 '+APIS.find(x=>x.id===id).version+'）：\n'+vs.map(x=>'v'+x.version).join(', '), String(vs[0].version));
+    if(v){await api('/api/v1/api-dictionary/'+id+'/rollback?version='+Number(v),{method:'POST'});show('已回滚到 v'+v,true);await refresh();}
+  }catch(e){show(e.message,false);}
+};
+
+// ---- dictionary groups ----
+$('#grp-add').onclick=async()=>{
+  const name=$('#grp-name').value.trim(); if(!name){show('请输入分组名',false);return;}
+  try{await api('/api/v1/api-groups',{method:'POST',body:JSON.stringify({name})});$('#grp-name').value='';show('分组已新增',true);await refresh();}catch(e){show(e.message,false);}
+};
+window.delGroup=async id=>{ if(!confirm('删除分组？其下 API 将转为未分组'))return; try{await api('/api/v1/api-groups/'+id,{method:'DELETE'});show('已删除',true);await refresh();}catch(e){show(e.message,false);} };
+
+// ---- gateway ----
+$('#gw-invoke').onclick=async()=>{
+  const id=$('#gw-api').value; if(!id){show('请先创建 API',false);return;}
+  try{
+    const r=await api('/invoke/'+id,{method:'POST',body:JSON.stringify({inputs:JSON.parse($('#gw-inputs').value||'{}'),timeout:Number($('#gw-timeout').value),memoryMb:Number($('#gw-mem').value)})});
+    $('#gw-out').textContent=JSON.stringify(r,null,2);
+  }catch(e){$('#gw-out').textContent='ERROR: '+e.message;}
+};
+
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+refresh().catch(e=>show('加载失败: '+e.message,false));
+</script>
+</body>
+</html>
