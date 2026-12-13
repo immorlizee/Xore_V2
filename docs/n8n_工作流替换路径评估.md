@@ -1,7 +1,11 @@
-# n8n 工作流替换路径评估（v1.0）
+# n8n 工作流替换路径评估（v1.1）
 
 > 对应需求第 8 条：参考 n8n 开源项目；若重新实现其节点过于麻烦，检索「如何把项目中的工作流直接替换成 n8n 的工作流」。
-> 结论日期：2026-12-13
+> 结论日期：2026-12-13；v1.1 修订：2026-12-14
+>
+> **版本变更**
+> - v1.0：初次评估，结论「借鉴而非替换」，给出路径 A/B/C。
+> - v1.1：修订第一节中一条过于保守的许可判断，补入官方精确判定标准；新增与 `docs/n8n_FastAPI_架构替换调研.md` 的交叉引用。其余结论不变。
 
 ## 一、结论先行
 
@@ -9,7 +13,8 @@
 
 理由：
 
-1. **许可约束**：n8n 主仓库源码采用 **Sustainable Use License（可持续使用许可 / fair-code）**，不是 OSI 开源许可。允许自用、修改、内部业务用途、个人项目与学习研究；但**把 n8n 嵌入自己的产品（官方称 n8n Embed）、白标、作为服务托管并对外提供工作流编辑能力，需要单独商业协议与付费**。Xore_V2 是带自有编辑器的独立桌面产品，落入需要商业许可的范围。
+1. **许可约束**：n8n 主仓库源码采用 **Sustainable Use License（可持续使用许可 / fair-code）**，不是 OSI 开源许可。允许自用、修改、内部业务用途、个人项目与学习研究；但**把 n8n 嵌入自己的产品（官方称 n8n Embed / OEM）、白标、作为服务托管并对外提供工作流编辑能力，需要单独商业协议与付费**。
+   > **v1.1 修订**：v1.0 原写「Xore_V2 是带自有编辑器的独立桌面产品，落入需要商业许可的范围」，缺少前提，过于保守。按官方 License FAQ 与支持中心（2026-10-06 更新），**判定标准不是有没有自研 UI，而是谁控制工作流逻辑**：只有组织内成员创建/修改工作流、最终用户仅通过 API/Webhook **触发**预置工作流 → 社区版免费（官方明文允许 "n8n as a backend processing engine in your own product" 与 "Triggering or executing pre-built workflows via API or webhooks is fine"）；若组织外部用户能通过**自定义 UI / n8n API / MCP / AI Agent** 创建或配置工作流 → 需商业授权，且**n8n 是否隐身无关**（"The custom UI layer does not change the nature of the use"）。本项目核心卖点正是用户自编排工作流 + 代码模块 + 动态 API 字典，若对外提供，落入后者；若仅个人/内部自用，则合规无成本。详见 `docs/n8n_FastAPI_架构替换调研.md` 第一、五节。
 2. **架构冲突**：本项目核心是「代码模块 → 动态 API → API 字典 → 统一网关 `/invoke/{api_id}` → 工作流 DAG → 工作台 Widget」这条链路，还有 overrides 仅本次运行、独立子进程沙箱、投屏动态 API 等自研机制。换成 n8n 的工作流 JSON 与执行引擎，等于废弃 P0–P5 已验收的大部分底座。
 3. **需求性质**：第 1–7 条本质是画布交互问题（右键菜单、框选、快捷键、属性联动、分组目录），用现有 `@xyflow/react` 13.1 即可补齐，不需要换引擎。
 4. **节点规模**：n8n 的 400+ 节点里绝大多数是**外部 App 集成节点**（依赖凭据体系与第三方服务），这部分本项目的正确对应物是「动态 API + 代码模块」，复制没有价值。真正通用的核心节点约 30 个，已在本次以内置节点形式实现。
@@ -64,3 +69,8 @@
 - n8n Embed 工作流管理（含 `/rest/workflows/{id}`）：<https://docs.n8n.ac.cn/embed/managing-workflows>
 - n8n 公开 REST API（`/api/v1/workflows`、`X-N8N-API-KEY`）：<https://docs.n8n.io/api/>
 - n8n 内置核心节点文档（Switch 等）：<https://docs.n8n.io/integrations/builtin/core-nodes/>
+
+**v1.1 补充来源（2026-12-14）**：
+- License FAQ 的 "n8n as a backend engine in your own product" 与 "Workflow building, credentials and control" 两节：<https://docs.n8n.io/n8n-community-license/community-license/license-faq>
+- n8n 支持中心（2026-10-06 更新）：<https://support.n8n.io/article/can-i-use-your-license-for-my-use-case>
+- 后续架构级调研（含 n8n + FastAPI 全量替换的能力映射与三大矛盾）：`docs/n8n_FastAPI_架构替换调研.md`
