@@ -314,6 +314,11 @@ class WorkflowEngine:
             # contexts are kept as extras for traceability, not as the result.
             return child["outputs"], {"subworkflowNodes": child["nodes"]}
 
+        if node.type == "builtin":
+            from app.services.runner.builtin import run_builtin
+
+            return await run_builtin(node.op, inputs)
+
         raise NodeExecutionError(f"unsupported node type '{node.type}'")
 
     async def _execute_subworkflow(

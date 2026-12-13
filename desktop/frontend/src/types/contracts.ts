@@ -186,8 +186,10 @@ export interface NodeParam {
 
 export interface WorkflowNode {
   id: string;
-  type: "api" | "code" | "timer" | "subworkflow";
+  type: "api" | "code" | "timer" | "subworkflow" | "builtin";
   name: string;
+  /** Built-in (n8n-style) operation id when type === "builtin". */
+  op?: string | null;
   apiId?: string | null;
   code?: string | null;
   refWorkflowId?: string | null;

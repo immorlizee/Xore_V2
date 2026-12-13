@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ReactFlow, Background, Controls } from "@xyflow/react";
+import type { ReactNode } from "react";
+import { ReactFlow, ReactFlowProvider, Background, Controls, useReactFlow } from "@xyflow/react";
 import type { Connection, Edge as FlowEdge, EdgeChangeset, NodeChangeset } from "@xyflow/react";
-import { Plus, Save, Trash2, Link2, Layers, Unlink } from "lucide-react";
+import {
+  Plus, Save, Trash2, Link2, Layers, Unlink, Copy, Scissors, ClipboardPaste,
+  Tag, MousePointer2, Type, Image as ImageIcon, List, Play, GitBranch,
+} from "lucide-react";
 import { apiGet, apiSend, errorMessage, notifyRefresh, wsUrl } from "../../lib/api";
 import type {
   Edge,
@@ -27,9 +31,36 @@ import {
   uid,
 } from "./widgets";
 import type { FieldKind } from "./widgets";
+import { CanvasContextMenu } from "../canvas/CanvasContextMenu";
+import type { CanvasMenuEntry } from "../canvas/CanvasContextMenu";
+import { GroupedPickerModal } from "../canvas/GroupedPickerModal";
+import type { PickerGroup, PickerItem } from "../canvas/GroupedPickerModal";
+import { useCanvasShortcuts } from "../canvas/useCanvasShortcuts";
+import { CANVAS_SELECTION_PROPS } from "../canvas/canvasOptions";
 
 const nodeTypes = { widget: CanvasWidget };
 const TERMINAL = ["success", "failed", "cancelled"];
+
+const WIDGET_DESCRIPTIONS: Record<WidgetType, string> = {
+  label: "静态文本，用于画布注释与分区标题",
+  input: "运行时输入值，可覆盖同名工作流入参",
+  text_display: "展示工作流返回的文本 / url 结果",
+  image_display: "按 /files/{id} 地址渲染结果图片",
+  list: "展示多个工作流按钮的运行状态集合",
+  workflow_button: "点击运行绑定的工作流并展示进度",
+};
+
+function WidgetIcon({ type }: { type: WidgetType }): ReactNode {
+  const icons: Record<WidgetType, ReactNode> = {
+    label: <Tag size={14} />,
+    input: <MousePointer2 size={14} />,
+    text_display: <Type size={14} />,
+    image_display: <ImageIcon size={14} />,
+    list: <List size={14} />,
+    workflow_button: <Play size={14} />,
+  };
+  return icons[type];
+}
 
 function stringify(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -37,7 +68,17 @@ function stringify(value: unknown): string {
   try { return JSON.stringify(value, null, 2); } catch { return String(value); }
 }
 
+type Clipboard = { widgets: Widget[]; edges: Edge[] };
+
 export function Workbench() {
+  return (
+    <ReactFlowProvider>
+      <WorkbenchInner />
+    </ReactFlowProvider>
+  );
+}
+
+function WorkbenchInner() {
   const [layout, setLayout] = useState<WorkbenchLayout>({
     schemaVersion: WIDGET_SCHEMA_VERSION, widgets: [], edges: [],
   });
@@ -47,20 +88,24 @@ export function Workbench() {
   const [previews, setPreviews] = useState<Record<string, WorkflowPreview>>({});
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [menu, setMenu] = useState<{ x: number; y: number; nodeId?: string } | null>(null);
+  const [pickerAt, setPickerAt] = useState<{ x: number; y: number } | null>(null);
+  const [clipboard, setClipboard] = useState<Clipboard | null>(null);
   const [dialog, setDialog] = useState<{ source: string; target: string; kind: Edge["binding"]["kind"] } | null>(null);
   const [field, setField] = useState("");
   const [fieldKind, setFieldKind] = useState<FieldKind>("string");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loaded, setLoaded] = useState(false);
-  const [buttonChoice, setButtonChoice] = useState("");
   const wsRef = useRef<Map<string, WebSocket>>(new Map());
   const terminalRef = useRef<Set<string>>(new Set());
   const attemptsRef = useRef<Record<string, number>>({});
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
   const dragOrigin = useRef<{
     id: string; x: number; y: number;
     others: { id: string; x: number; y: number }[];
   } | null>(null);
+  const { screenToFlowPosition } = useReactFlow();
 
   // ---- load versioned layout + workflow list ----
   useEffect(() => {
@@ -247,6 +292,8 @@ export function Workbench() {
       }),
   [layout.widgets, runs]);
 
+  // `selected` MUST be part of the controlled nodes: without it xyflow can never
+  // mark a node as selected, which is why clicking a widget did nothing before.
   const nodes = useMemo<WidgetNode[]>(() => layout.widgets.map((w) => {
     const { displayValue, displayError } = resolveDisplay(w);
     return {
@@ -254,6 +301,7 @@ export function Workbench() {
       type: "widget",
       position: { x: w.bounds.x, y: w.bounds.y },
       style: { width: w.bounds.width, height: w.bounds.height },
+      selected: selectedIds.includes(w.id),
       data: {
         widget: w,
         runtime: w.type === "workflow_button" ? runs[String(w.props.workflowId ?? "")] : undefined,
@@ -267,7 +315,7 @@ export function Workbench() {
         onHover,
       },
     };
-  }), [layout.widgets, resolveDisplay, runs, listItems, values, previews, onInput, onRun, onHover]);
+  }), [layout.widgets, resolveDisplay, runs, listItems, values, previews, selectedIds, onInput, onRun, onHover]);
 
   const flowEdges = useMemo<FlowEdge[]>(() => layout.edges.map((e) => ({
     id: e.id,
@@ -279,6 +327,16 @@ export function Workbench() {
 
   // ---- canvas changes map back to widget bounds (xyflow v13 changesets) ----
   const onNodesChange = (changes: NodeChangeset<WidgetNode>) => {
+    const selects = changes.getByType("select");
+    if (selects.length) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const change of selects) {
+          if (change.selected) next.add(change.id); else next.delete(change.id);
+        }
+        return [...next];
+      });
+    }
     const positions = new Map<string, { x: number; y: number }>();
     const removed = new Set<string>();
     for (const change of changes) {
@@ -392,22 +450,79 @@ export function Workbench() {
   };
 
   // ---- editing helpers ----
-  const addWidget = (type: WidgetType) => {
-    const widget = newWidget(type, layout.widgets.length);
+  const addWidgetAt = (
+    type: WidgetType,
+    position: { x: number; y: number },
+    props?: Record<string, unknown>,
+  ) => {
+    const base = newWidget(type, layout.widgets.length, props ? { props } : undefined);
+    const widget: Widget = { ...base, bounds: { ...base.bounds, x: position.x, y: position.y } };
     setLayout((prev) => ({ ...prev, widgets: [...prev.widgets, widget] }));
-    if (type === "input") setValues((v) => ({ ...v, [widget.id]: "" }));
+    if (type === "input") setValues((v) => ({ ...v, [widget.id]: String(widget.props.defaultValue ?? "") }));
+    setSelectedIds([widget.id]);
     setNotice(`已添加${WIDGET_LABELS[type]}`);
   };
-  const addWorkflowButton = () => {
-    if (!buttonChoice) { setError("请先选择工作流"); return; }
-    const wf = workflows.find((w) => w.id === buttonChoice);
-    const widget = newWidget("workflow_button", layout.widgets.length, {
-      props: { name: wf?.name ?? "工作流", workflowId: buttonChoice, label: "工作流按钮" },
-    });
-    setLayout((prev) => ({ ...prev, widgets: [...prev.widgets, widget] }));
-    setNotice(`已添加工作流按钮：${wf?.name}`);
+
+  const pickerGroups = useMemo<PickerGroup[]>(() => [
+    {
+      id: "builtin",
+      name: "常用 · 内置组件",
+      items: ADDABLE.map((type) => ({
+        key: `widget:${type}`,
+        name: WIDGET_LABELS[type],
+        description: WIDGET_DESCRIPTIONS[type],
+        icon: <WidgetIcon type={type} />,
+        group: "内置",
+      })),
+    },
+    {
+      id: "workflow",
+      name: "工作流",
+      items: workflows.map((wf) => ({
+        key: `workflow:${wf.id}`,
+        name: wf.name,
+        description: `作为工作流按钮加入画布 · ${wf.nodes.length} 个节点`,
+        icon: <Play size={14} />,
+        group: "工作流按钮",
+      })),
+    },
+    {
+      id: "extensible",
+      name: "扩展来源",
+      defaultCollapsed: true,
+      items: [{
+        key: "__reserved__",
+        name: "后续通过动态 API / 插件注册的组件",
+        description: "分组结构已按来源解耦，新组件只需追加到对应分组即可显示",
+        icon: <GitBranch size={14} />,
+        disabled: true,
+        hint: "预留占位，当前不可添加",
+      }],
+    },
+  ], [workflows]);
+
+  const handlePick = (item: PickerItem) => {
+    if (!pickerAt || item.disabled) return;
+    const position = screenToFlowPosition(pickerAt);
+    if (item.key.startsWith("widget:")) {
+      addWidgetAt(item.key.slice(7) as WidgetType, position);
+      return;
+    }
+    if (item.key.startsWith("workflow:")) {
+      const wfId = item.key.slice(9);
+      const wf = workflows.find((w) => w.id === wfId);
+      addWidgetAt("workflow_button", position, {
+        name: wf?.name ?? "工作流", workflowId: wfId, label: "工作流按钮",
+      });
+    }
   };
-  const selected = layout.widgets.find((w) => w.id === selectedIds[0]) ?? null;
+
+  const selectedWidgets = useMemo(
+    () => layout.widgets.filter((w) => selectedIds.includes(w.id)),
+    [layout.widgets, selectedIds],
+  );
+  const selected = selectedWidgets[0] ?? null;
+
   const patchWidget = (id: string, patch: Partial<Widget>) => {
     setLayout((prev) => ({
       ...prev,
@@ -418,14 +533,75 @@ export function Workbench() {
     const widget = layout.widgets.find((w) => w.id === id);
     if (widget) patchWidget(id, { props: { ...widget.props, ...patch } });
   };
-  const removeWidget = (id: string) => {
+
+  const removeSelected = () => {
+    if (!selectedIds.length) return;
+    const ids = new Set(selectedIds);
     setLayout((prev) => ({
       ...prev,
-      widgets: prev.widgets.filter((w) => w.id !== id),
-      edges: prev.edges.filter((e) => e.from.widgetId !== id && e.to.widgetId !== id),
+      widgets: prev.widgets.filter((w) => !ids.has(w.id)),
+      edges: prev.edges.filter((e) => !ids.has(e.from.widgetId) && !ids.has(e.to.widgetId)),
     }));
     setSelectedIds([]);
+    setNotice(`已删除 ${ids.size} 个组件`);
   };
+
+  const copySelection = () => {
+    const ids = new Set(selectedIds);
+    const widgets = layout.widgets.filter((w) => ids.has(w.id)).map((w) => ({ ...w, props: { ...w.props } }));
+    if (!widgets.length) return;
+    setClipboard({
+      widgets,
+      edges: layout.edges
+        .filter((e) => ids.has(e.from.widgetId) && ids.has(e.to.widgetId))
+        .map((e) => ({ ...e, binding: { ...e.binding } })),
+    });
+    setNotice(`已复制 ${widgets.length} 个组件`);
+  };
+
+  const cutSelection = () => {
+    if (!selectedIds.length) return;
+    copySelection();
+    removeSelected();
+  };
+
+  const pasteClipboard = () => {
+    if (!clipboard?.widgets.length) return;
+    const anchor = pointerRef.current ? screenToFlowPosition(pointerRef.current) : null;
+    const minX = Math.min(...clipboard.widgets.map((w) => w.bounds.x));
+    const minY = Math.min(...clipboard.widgets.map((w) => w.bounds.y));
+    const dx = anchor ? anchor.x - minX : 40;
+    const dy = anchor ? anchor.y - minY : 40;
+    const idMap = new Map<string, string>();
+    const widgets: Widget[] = clipboard.widgets.map((w) => {
+      const id = uid("w");
+      idMap.set(w.id, id);
+      return {
+        ...w, id, groupId: null, props: { ...w.props },
+        bounds: { ...w.bounds, x: w.bounds.x + dx, y: w.bounds.y + dy },
+      };
+    });
+    const edges: Edge[] = clipboard.edges.map((e) => ({
+      ...e,
+      id: uid("edge"),
+      from: { ...e.from, widgetId: idMap.get(e.from.widgetId) ?? e.from.widgetId },
+      to: { ...e.to, widgetId: idMap.get(e.to.widgetId) ?? e.to.widgetId },
+      binding: { ...e.binding },
+    }));
+    setLayout((prev) => ({
+      ...prev,
+      widgets: [...prev.widgets, ...widgets],
+      edges: [...prev.edges, ...edges],
+    }));
+    setValues((prev) => {
+      const next = { ...prev };
+      for (const w of widgets) if (w.type === "input") next[w.id] = String(w.props.defaultValue ?? "");
+      return next;
+    });
+    setSelectedIds(widgets.map((w) => w.id));
+    setNotice(`已粘贴 ${widgets.length} 个组件`);
+  };
+
   const groupSelected = () => {
     if (selectedIds.length < 2) return;
     const groupId = uid("grp");
@@ -449,34 +625,49 @@ export function Workbench() {
     } catch (err) { setError(errorMessage(err)); }
   };
 
+  useCanvasShortcuts({
+    copy: copySelection,
+    cut: cutSelection,
+    paste: pasteClipboard,
+    remove: removeSelected,
+    selectAll: () => setSelectedIds(layout.widgets.map((w) => w.id)),
+  });
+
+  const openMenu = (
+    event: { preventDefault: () => void; clientX: number; clientY: number },
+    nodeId?: string,
+  ) => {
+    event.preventDefault();
+    setMenu({ x: event.clientX, y: event.clientY, nodeId });
+    if (nodeId && !selectedIds.includes(nodeId)) setSelectedIds([nodeId]);
+  };
+
+  const menuEntries: CanvasMenuEntry[] = [
+    { kind: "header", label: menu?.nodeId ? "组件操作" : "画布操作" },
+    {
+      kind: "item", label: "添加组件…", icon: <Plus size={12} />,
+      onClick: () => setPickerAt(menu ? { x: menu.x, y: menu.y } : { x: 400, y: 300 }),
+    },
+    { kind: "separator" },
+    { kind: "item", label: "复制", icon: <Copy size={12} />, shortcut: "Ctrl+C", disabled: !selectedIds.length, onClick: copySelection },
+    { kind: "item", label: "剪切", icon: <Scissors size={12} />, shortcut: "Ctrl+X", disabled: !selectedIds.length, onClick: cutSelection },
+    { kind: "item", label: "粘贴", icon: <ClipboardPaste size={12} />, shortcut: "Ctrl+V", disabled: !clipboard?.widgets.length, onClick: pasteClipboard },
+    { kind: "item", label: "删除组件", icon: <Trash2 size={12} />, shortcut: "Del", danger: true, disabled: !selectedIds.length, onClick: removeSelected },
+    { kind: "separator" },
+    { kind: "item", label: "打组", icon: <Layers size={12} />, disabled: selectedIds.length < 2, onClick: groupSelected },
+    { kind: "item", label: "解组", icon: <Unlink size={12} />, disabled: !selectedWidgets.some((w) => w.groupId), onClick: ungroupSelected },
+    { kind: "item", label: "全选", shortcut: "Ctrl+A", disabled: !layout.widgets.length, onClick: () => setSelectedIds(layout.widgets.map((w) => w.id)) },
+  ];
+
   const hoverPreview = hoverId ? previews[hoverId] : null;
 
   return (
     <div className="flex h-full">
       <div className="relative flex min-w-0 flex-1 flex-col">
-        {/* 工具栏 */}
+        {/* 工具栏：画布操作已迁至右键菜单，这里只保留保存与提示 */}
         <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 px-4 py-2">
-          <span className="text-xs text-gray-500">添加组件</span>
-          {ADDABLE.map((type) => (
-            <button
-              key={type}
-              onClick={() => addWidget(type)}
-              className="rounded-md border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50"
-            >
-              {WIDGET_LABELS[type]}
-            </button>
-          ))}
-          <select
-            value={buttonChoice}
-            onChange={(e) => setButtonChoice(e.target.value)}
-            className="rounded-md border border-gray-200 px-2 py-1 text-xs"
-          >
-            <option value="">选择工作流</option>
-            {workflows.map((wf) => <option key={wf.id} value={wf.id}>{wf.name}</option>)}
-          </select>
-          <button onClick={addWorkflowButton} className="flex items-center gap-1 rounded-md border border-blue-300 bg-blue-50 px-2 py-1 text-xs text-blue-600">
-            <Plus size={12} /> 工作流按钮
-          </button>
+          <span className="text-xs text-gray-500">工作台画布</span>
+          <span className="text-[11px] text-gray-400">右键画布添加组件 · 左键拖拽框选 · 中键/右键拖拽平移</span>
           <button onClick={() => void saveLayout()} className="ml-auto flex items-center gap-1 rounded-md bg-blue-500 px-2 py-1 text-xs text-white hover:bg-blue-600">
             <Save size={12} /> 保存布局
           </button>
@@ -488,7 +679,16 @@ export function Workbench() {
         )}
 
         {/* 画布 */}
-        <div className="min-h-0 flex-1">
+        <div
+          className="min-h-0 flex-1"
+          onMouseMove={(e) => { pointerRef.current = { x: e.clientX, y: e.clientY }; }}
+          onContextMenu={(e) => {
+            // xyflow's onPaneContextMenu is swallowed when selectionOnDrag +
+            // panOnDrag are both enabled, so own the pane-level event here.
+            if ((e.target as HTMLElement).closest(".react-flow__node")) return;
+            openMenu(e);
+          }}
+        >
           <ReactFlow
             nodes={nodes}
             edges={flowEdges}
@@ -496,10 +696,12 @@ export function Workbench() {
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
-            onSelectionChange={({ nodes: picked }) => setSelectedIds(picked.map((n: { id: string }) => n.id))}
             onNodeDragStart={onNodeDragStart}
             onNodeDrag={onNodeDrag}
             onNodeDragStop={() => { dragOrigin.current = null; }}
+            onPaneClick={() => setMenu(null)}
+            onNodeContextMenu={(e, n) => openMenu(e, n.id)}
+            {...CANVAS_SELECTION_PROPS}
             fitView
           >
             <Background />
@@ -523,15 +725,25 @@ export function Workbench() {
       <aside className="w-64 shrink-0 overflow-auto border-l border-gray-200 bg-white p-4">
         <h2 className="text-sm font-semibold">组件属性</h2>
         {!selected ? (
-          <p className="mt-2 text-xs text-gray-400">选中组件后可编辑文字、尺寸、绑定工作流；多选可打组同移。</p>
+          <p className="mt-2 text-xs leading-5 text-gray-400">
+            点击或框选组件后可编辑属性；右键画布可添加组件、复制/剪切/粘贴/删除。
+          </p>
         ) : (
           <div className="mt-3 space-y-3">
-            <div className="text-xs text-gray-500">{WIDGET_LABELS[selected.type]} · {selected.id.slice(0, 12)}</div>
-            {(selected.type === "label") && (
+            <div className="text-xs text-gray-500">
+              {WIDGET_LABELS[selected.type]} · {selected.id.slice(0, 12)}
+              {selectedWidgets.length > 1 && (
+                <span className="ml-1 rounded bg-blue-50 px-1 text-blue-500">已选 {selectedWidgets.length} 个</span>
+              )}
+            </div>
+            {selected.type === "label" && (
               <TextField label="标签文本" value={String(selected.props.text ?? "")} onChange={(v) => patchProps(selected.id, { text: v })} />
             )}
             {(selected.type === "input" || selected.type === "text_display" || selected.type === "image_display" || selected.type === "list") && (
               <TextField label="标题" value={String(selected.props.label ?? "")} onChange={(v) => patchProps(selected.id, { label: v })} />
+            )}
+            {selected.type === "workflow_button" && (
+              <TextField label="按钮名称" value={String(selected.props.name ?? "")} onChange={(v) => patchProps(selected.id, { name: v })} />
             )}
             {selected.type === "input" && (
               <TextField label="默认值" value={String(selected.props.defaultValue ?? "")} onChange={(v) => {
@@ -553,25 +765,23 @@ export function Workbench() {
               </div>
             )}
             <div className="grid grid-cols-2 gap-2">
-              <TextField
-                label="宽度"
-                value={String(selected.bounds.width)}
-                onChange={(v) => patchWidget(selected.id, { bounds: { ...selected.bounds, width: Number(v) || 220 } })}
-              />
-              <TextField
-                label="高度"
-                value={String(selected.bounds.height)}
-                onChange={(v) => patchWidget(selected.id, { bounds: { ...selected.bounds, height: Number(v) || 110 } })}
-              />
+              <TextField label="宽度" value={String(selected.bounds.width)}
+                onChange={(v) => patchWidget(selected.id, { bounds: { ...selected.bounds, width: Number(v) || 220 } })} />
+              <TextField label="高度" value={String(selected.bounds.height)}
+                onChange={(v) => patchWidget(selected.id, { bounds: { ...selected.bounds, height: Number(v) || 110 } })} />
+              <TextField label="位置 X" value={String(Math.round(selected.bounds.x))}
+                onChange={(v) => patchWidget(selected.id, { bounds: { ...selected.bounds, x: Number(v) || 0 } })} />
+              <TextField label="位置 Y" value={String(Math.round(selected.bounds.y))}
+                onChange={(v) => patchWidget(selected.id, { bounds: { ...selected.bounds, y: Number(v) || 0 } })} />
             </div>
             <div className="flex flex-wrap gap-1">
-              <button onClick={groupSelected} className="flex items-center gap-1 rounded border border-gray-200 px-2 py-1 text-xs hover:bg-gray-50">
+              <button onClick={groupSelected} disabled={selectedIds.length < 2} className="flex items-center gap-1 rounded border border-gray-200 px-2 py-1 text-xs hover:bg-gray-50 disabled:text-gray-300">
                 <Layers size={12} /> 打组
               </button>
               <button onClick={ungroupSelected} className="flex items-center gap-1 rounded border border-gray-200 px-2 py-1 text-xs hover:bg-gray-50">
                 <Unlink size={12} /> 解组
               </button>
-              <button onClick={() => removeWidget(selected.id)} className="flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-xs text-red-500 hover:bg-red-50">
+              <button onClick={removeSelected} className="flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-xs text-red-500 hover:bg-red-50">
                 <Trash2 size={12} /> 删除
               </button>
             </div>
@@ -606,9 +816,26 @@ export function Workbench() {
         </div>
       </aside>
 
+      {/* 画布右键菜单 */}
+      {menu && (
+        <CanvasContextMenu x={menu.x} y={menu.y} entries={menuEntries} onClose={() => setMenu(null)} />
+      )}
+
+      {/* 分组 + 搜索的组件选择弹框，按右键点击位置落点 */}
+      {pickerAt && (
+        <GroupedPickerModal
+          title="添加组件"
+          subtitle="按来源分组 · 后续新增组件只需注册到对应分组"
+          placeholder="搜索组件…"
+          groups={pickerGroups}
+          onPick={handlePick}
+          onClose={() => setPickerAt(null)}
+        />
+      )}
+
       {/* 连线绑定对话框（含类型校验） */}
       {dialog && dialogWidgets && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20" onClick={() => setDialog(null)}>
+        <div className="xore-modal fixed inset-0 z-50 flex items-center justify-center bg-black/20" onClick={() => setDialog(null)}>
           <div className="w-80 rounded-lg border border-gray-200 bg-white p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold">配置连线绑定</h3>
             <p className="mt-1 text-xs text-gray-500">

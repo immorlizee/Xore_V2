@@ -19,8 +19,10 @@ class NodeParam(ORMModel):
 
 class WorkflowNode(ORMModel):
     id: str
-    type: str = Field(description="api | code | timer | subworkflow")
+    type: str = Field(description="api | code | timer | subworkflow | builtin")
     name: str
+    # builtin node selects a n8n-style core operation implemented in the runner
+    op: str | None = None
     # api node binds this; code node embeds code; subworkflow node references workflow_id
     api_id: str | None = Field(default=None, alias="apiId")
     code: str | None = None
